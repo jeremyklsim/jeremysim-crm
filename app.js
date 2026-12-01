@@ -352,11 +352,11 @@ function moveDeal(id,stage){
   save();
 }
 function movePhase(id,phase){var p=rec('project',id);if(!p||p.phase===phase)return;p.phase=phase;save()}
-function newRecord(k){
+function newRecord(k,clientId){
   var r;
   if(k==='client'){r=mkClient({name:'New client'});S.clients.push(r)}
   else if(k==='project'){r={id:uid('p'),clientId:'',title:'New project',service:'re',value:0,cur:S.settings.base,phase:'booked',due:addDays(14),notes:'',tasks:mkTasks('re',0,0)};S.projects.push(r)}
-  else{r={id:uid('d'),clientId:'',title:'New deal',service:'re',value:0,cur:S.settings.base,stage:'lead',followUp:addDays(2),notes:''};S.deals.push(r)}
+  else{r={id:uid('d'),clientId:clientId||'',title:clientId?'New deal \u2013 '+cname(clientId):'New deal',service:'re',value:0,cur:S.settings.base,stage:'lead',followUp:addDays(2),notes:''};S.deals.push(r)}
   save();render();openDrawer(k,r.id,true);
 }
 function deleteRec(k,id){
@@ -486,7 +486,8 @@ function renderDrawer(){
       '<div class="dr-foot"><button class="btn ghost" data-act="snooze" data-d="7">In 1 week</button><button class="btn ghost" data-act="snooze" data-d="30">In 1 month</button><button class="btn ghost" data-act="snooze" data-d="0">Clear</button></div>'+
       fld('f-notes','Notes','<textarea id="f-notes" data-f="notes">'+esc(r.notes)+'</textarea>')+
       '<div><p class="lab">Deals</p>'+(ds.length?'<ul class="linklist">'+ds.map(function(d){return '<li><button data-act="open" data-k="deal" data-id="'+esc(d.id)+'"><span>'+esc(d.title)+'</span><span class="chip push">'+esc(byId(STAGES,d.stage).name)+'</span></button></li>'}).join('')+'</ul>':'<p class="hintline">No deals yet.</p>')+'</div>'+
-      '<div><p class="lab">Projects</p>'+(ps.length?'<ul class="linklist">'+ps.map(function(p){return '<li><button data-act="open" data-k="project" data-id="'+esc(p.id)+'"><span>'+esc(p.title)+'</span><span class="chip push">'+esc(byId(PHASES,p.phase).name)+'</span></button></li>'}).join('')+'</ul>':'<p class="hintline">No projects yet.</p>')+'</div>';
+      '<div><p class="lab">Projects</p>'+(ps.length?'<ul class="linklist">'+ps.map(function(p){return '<li><button data-act="open" data-k="project" data-id="'+esc(p.id)+'"><span>'+esc(p.title)+'</span><span class="chip push">'+esc(byId(PHASES,p.phase).name)+'</span></button></li>'}).join('')+'</ul>':'<p class="hintline">No projects yet.</p>')+'</div>'+
+      '<button class="btn primary" style="width:100%" data-act="newdealfor" data-id="'+esc(r.id)+'">+ Add deal for '+esc(r.name)+'</button>';
     if(ds.length||ps.length)foot='<p class="hintline" style="width:100%">Remove this client\'s deals and projects before deleting them.</p>';
   }
   var canDel=!(dr.k==='client'&&S.deals.concat(S.projects).some(function(x){return x.clientId===r.id}));
@@ -507,6 +508,7 @@ document.addEventListener('click',function(e){
     if(dr.k!==null){var keep=lastFocus;dr.k=null;openDrawer(t.dataset.k,t.dataset.id);lastFocus=keep}
     else openDrawer(t.dataset.k,t.dataset.id);
   }
+  else if(a==='newdealfor'){var cid=t.dataset.id;closeDrawer();newRecord('deal',cid)}
   else if(a==='new')newRecord(ui.view==='projects'?'project':ui.view==='clients'?'client':'deal');
   else if(a==='sort'){var k2=t.dataset.v;if(ui.sort===k2)ui.dir=-ui.dir;else{ui.sort=k2;ui.dir=(k2==='name'||k2==='follow')?1:-1}render()}
   else if(a==='snooze'){var cr=rec('client',dr.id);cr.followUp=t.dataset.d==='0'?'':addDays(Number(t.dataset.d));save();renderDrawer();render()}
