@@ -148,7 +148,7 @@ async function dbLoad(){
   ['clients','projects','deals','tasks'].forEach(function(t){Object.keys(r[t]).forEach(function(id){snap[t][id]=JSON.stringify(r[t][id])})});
 }
 
-var ui={view:'dashboard',q:'',svc:'all',sort:'sold',dir:-1};
+var ui={view:'dashboard',q:'',svc:'all',sort:'name',dir:1};
 var drag=null;
 var dr={k:null,id:null,confirm:false,fresh:false};
 var lastFocus=null;
@@ -162,7 +162,7 @@ var rec=function(k,id){return byId(k==='deal'?S.deals:k==='project'?S.projects:S
 function matches(item){
   if(ui.svc!=='all'&&item.service&&item.service!==ui.svc)return false;
   if(ui.q){
-    var hay=((item.title||'')+' '+(item.name||'')+' '+(item.company||'')+' '+cname(item.clientId)+' '+ccompany(item.clientId)).toLowerCase();
+    var hay=((item.title||'')+' '+(item.name||'')+' '+(item.company||'')+' '+(item.email||'')+' '+(item.clientId?cname(item.clientId)+' '+ccompany(item.clientId):'')).toLowerCase();
     if(hay.indexOf(ui.q.toLowerCase())<0)return false;
   }
   return true;
@@ -320,12 +320,14 @@ function render(){
   v.className=boards?'boardview':'';
   v.innerHTML=ui.view==='dashboard'?renderDashboard():ui.view==='pipeline'?renderPipeline():ui.view==='projects'?renderProjects():renderClients();
   document.querySelectorAll('.nav button').forEach(function(b){if(b.dataset.v===ui.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  $('#q').placeholder=ui.view==='clients'?'Search clients by name, company or email':'Search name, client or project';
   $('#filters').style.display=ui.view==='dashboard'?'none':'flex';
   $('#svc').style.display=ui.view==='clients'?'none':'';
   $('#importbtn').style.display=ui.view==='clients'?'':'none';
   $('#newbtn').textContent=ui.view==='projects'?'New project':ui.view==='clients'?'New client':'New deal';
 }
 function setView(v){
+  if(v!==ui.view){ui.q='';$('#q').value=''}
   ui.view=v;
   try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}
   render();
@@ -392,10 +394,45 @@ function renderSettings(){
    Object.keys(CURS).map(function(c){return fld('s-'+c,'1 '+c+' equals (in NZD)','<input id="s-'+c+'" type="number" min="0" step="0.001" data-rate="'+c+'" value="'+S.settings.rates[c]+'"'+(c==='NZD'?' disabled':'')+'>')}).join('')+
    '</div>';
 }
+function clientLabel(c){return c.name+(c.company?' ('+c.company+')':'')}
+function clientCombo(r){
+  var c=client(r.clientId);
+  return '<div class="fld"><label for="f-clientId">Client</label><div class="combo"><input id="f-clientId" class="comboin" role="combobox" aria-expanded="false" aria-controls="client-list" aria-autocomplete="list" autocomplete="off" placeholder="Search clients\u2026" data-combo="client" value="'+esc(c?clientLabel(c):'')+'"><ul id="client-list" class="combolist" role="listbox" aria-label="Clients" hidden></ul></div></div>';
+}
+var combo={items:[],active:-1,q:''};
+function comboOptions(q){
+  q=(q||'').trim();var lq=q.toLowerCase();
+  var list=S.clients.slice().sort(function(a,b){return a.name.localeCompare(b.name,undefined,{sensitivity:'base'})});
+  if(lq)list=list.filter(function(c){return (c.name+' '+c.company+' '+c.email).toLowerCase().indexOf(lq)>=0});
+  var items=list.map(function(c){return {id:c.id,label:clientLabel(c)}});
+  items.push({id:'__new__',label:q?'+ Add \u201C'+q+'\u201D as a new client':'+ Add new client\u2026',add:true});
+  return items;
+}
+function comboShow(inp,q){
+  combo.q=q;combo.items=comboOptions(q);combo.active=-1;
+  var ul=$('#client-list');if(!ul)return;
+  ul.innerHTML=combo.items.map(function(it,i){return '<li role="option" id="co-'+i+'" data-id="'+esc(it.id)+'" class="'+(it.add?'add':'')+'">'+esc(it.label)+'</li>'}).join('');
+  ul.hidden=false;inp.setAttribute('aria-expanded','true');inp.removeAttribute('aria-activedescendant');
+}
+function comboHide(inp){var ul=$('#client-list');if(ul)ul.hidden=true;inp.setAttribute('aria-expanded','false');inp.removeAttribute('aria-activedescendant')}
+function comboMove(inp,d){
+  var n=combo.items.length;if(!n)return;
+  combo.active=(combo.active+d+n)%n;
+  [].forEach.call($('#client-list').children,function(li,i){li.classList.toggle('on',i===combo.active)});
+  var li=document.getElementById('co-'+combo.active);
+  inp.setAttribute('aria-activedescendant','co-'+combo.active);
+  if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'});
+}
+function comboPick(id){
+  var r=rec(dr.k,dr.id);if(!r)return;
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  if(id==='__new__'){dr.adding='clientId';dr.prefill=(combo.q||'').trim();renderDrawer();var nn=document.getElementById('new-name');if(nn){nn.focus();nn.select&&nn.select()}return}
+  r.clientId=id;save();renderDrawer();render();
+}
 function addForm(){
   if(!dr.adding)return '';
   var isC=dr.adding==='clientId';
-  return '<form class="inlineadd" data-add="'+dr.adding+'"><label class="lab" for="new-name">'+(isC?'New client name':'New service name')+'</label><div class="row2"><input id="new-name" required maxlength="80" placeholder="'+(isC?'e.g. Jane Smith':'e.g. Drone video')+'">'+(isC?'<input id="new-company" maxlength="80" placeholder="Company (optional)" aria-label="Company (optional)">':'')+'<button class="btn" type="submit">Add</button><button class="btn ghost" type="button" data-act="addcancel">Cancel</button></div></form>';
+  return '<form class="inlineadd" data-add="'+dr.adding+'"><label class="lab" for="new-name">'+(isC?'New client name':'New service name')+'</label><div class="row2"><input id="new-name" required maxlength="80" placeholder="'+(isC?'e.g. Jane Smith':'e.g. Drone video')+'" value="'+esc(isC?(dr.prefill||''):'')+'">'+(isC?'<input id="new-company" maxlength="80" placeholder="Company (optional)" aria-label="Company (optional)">':'')+'<button class="btn" type="submit">Add</button><button class="btn ghost" type="button" data-act="addcancel">Cancel</button></div></form>';
 }
 function renderDrawer(){
   if(dr.k==='settings'){renderSettings();return}
@@ -412,7 +449,7 @@ function renderDrawer(){
   if(dr.k==='deal'){
     head=['Deal',r.title];
     body=fld('f-title','Deal title','<input id="f-title" data-f="title" value="'+esc(r.title)+'">')+
-      '<div class="g2">'+fld('f-clientId','Client','<select id="f-clientId" data-f="clientId">'+opts(clientOpts,r.clientId)+'</select>')+fld('f-service','Service','<select id="f-service" data-f="service">'+opts(svcOpts,r.service)+'</select>')+'</div>'+addForm()+
+      '<div class="g2">'+clientCombo(r)+fld('f-service','Service','<select id="f-service" data-f="service">'+opts(svcOpts,r.service)+'</select>')+'</div>'+addForm()+
       '<div class="g2">'+fld('f-stage','Stage','<select id="f-stage" data-f="stage">'+opts(STAGES.map(function(s){return [s.id,s.name]}),r.stage)+'</select>')+valueField(r)+'</div>'+
       fld('f-followUp','Next follow-up','<input id="f-followUp" type="date" data-f="followUp" value="'+esc(r.followUp||'')+'">')+
       fld('f-notes','Notes','<textarea id="f-notes" data-f="notes">'+esc(r.notes)+'</textarea>');
@@ -422,7 +459,7 @@ function renderDrawer(){
     var pr=progress(r),idx=PHASES.map(function(p){return p.id}).indexOf(r.phase);
     head=['Project',r.title];
     body=fld('f-title','Project title','<input id="f-title" data-f="title" value="'+esc(r.title)+'">')+
-      '<div class="g2">'+fld('f-clientId','Client','<select id="f-clientId" data-f="clientId">'+opts(clientOpts,r.clientId)+'</select>')+fld('f-service','Service','<select id="f-service" data-f="service">'+opts(svcOpts,r.service)+'</select>')+'</div>'+addForm()+
+      '<div class="g2">'+clientCombo(r)+fld('f-service','Service','<select id="f-service" data-f="service">'+opts(svcOpts,r.service)+'</select>')+'</div>'+addForm()+
       '<div class="g2">'+fld('f-due','Due date','<input id="f-due" type="date" data-f="due" value="'+esc(r.due||'')+'">')+valueField(r)+'</div>'+
       '<div><p class="lab" id="phlab">Phase</p><ol class="steps" aria-labelledby="phlab">'+PHASES.map(function(p,i){return '<li><button data-act="setphase" data-v="'+p.id+'" aria-pressed="'+(p.id===r.phase)+'" class="'+(i<idx?'passed':'')+'">'+esc(p.name)+'</button></li>'}).join('')+'</ol></div>'+
       '<div><p class="lab">Progress: '+pr.d+' of '+pr.t+' tasks done</p><div class="prog" aria-hidden="true"><i style="width:'+pr.pct+'%"></i></div></div>'+
@@ -473,7 +510,7 @@ document.addEventListener('click',function(e){
   else if(a==='new')newRecord(ui.view==='projects'?'project':ui.view==='clients'?'client':'deal');
   else if(a==='sort'){var k2=t.dataset.v;if(ui.sort===k2)ui.dir=-ui.dir;else{ui.sort=k2;ui.dir=(k2==='name'||k2==='follow')?1:-1}render()}
   else if(a==='snooze'){var cr=rec('client',dr.id);cr.followUp=t.dataset.d==='0'?'':addDays(Number(t.dataset.d));save();renderDrawer();render()}
-  else if(a==='addcancel'){dr.adding=null;renderDrawer()}
+  else if(a==='addcancel'){dr.adding=null;dr.prefill='';renderDrawer()}
   else if(a==='settings'){if(dr.k===null)openDrawer('settings','x')}
   else if(a==='signout'){signOut()}
   else if(a==='setphase'){movePhase(dr.id,t.dataset.v);renderDrawer();render()}
@@ -534,7 +571,7 @@ document.addEventListener('submit',function(e){
       r2.service=key;
       if(dr.k==='project'&&!r2.tasks.some(function(x){return x.done}))r2.tasks=mkTasks(key,PHASES.map(function(p){return p.id}).indexOf(r2.phase),0);
     }
-    dr.adding=null;save();renderDrawer();render();
+    dr.adding=null;dr.prefill='';save();renderDrawer();render();
     return;
   }
   var f=e.target.closest('.addtask');if(!f)return;
@@ -545,6 +582,31 @@ document.addEventListener('submit',function(e){
   var n=document.getElementById(id);if(n)n.focus();
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&dr.k!==null)closeDrawer()});
+var drawerEl=$('#drawer');
+var isCombo=function(t){return t&&t.dataset&&t.dataset.combo==='client'};
+drawerEl.addEventListener('focusin',function(e){if(isCombo(e.target)){e.target.select();comboShow(e.target,'')}});
+drawerEl.addEventListener('input',function(e){if(isCombo(e.target))comboShow(e.target,e.target.value)});
+drawerEl.addEventListener('mousedown',function(e){var o=e.target.closest&&e.target.closest('#client-list [role=option]');if(o){e.preventDefault();comboPick(o.dataset.id)}});
+drawerEl.addEventListener('focusout',function(e){
+  if(!isCombo(e.target))return;
+  comboHide(e.target);
+  var r=rec(dr.k,dr.id),c=r&&client(r.clientId);
+  e.target.value=c?clientLabel(c):'';
+});
+drawerEl.addEventListener('keydown',function(e){
+  var t=e.target;if(!isCombo(t))return;
+  var open=!$('#client-list').hidden;
+  if(e.key==='ArrowDown'){e.preventDefault();if(!open)comboShow(t,t.value===''?'':'');comboMove(t,1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(!open)comboShow(t,'');comboMove(t,-1)}
+  else if(e.key==='Enter'){
+    if(!open)return;
+    e.preventDefault();
+    var it=combo.items[combo.active>=0?combo.active:0];
+    if(it)comboPick(it.id);
+  }
+  else if(e.key==='Escape'&&open){e.stopPropagation();comboHide(t)}
+  else if(e.key==='Tab'){comboHide(t)}
+});
 $('#q').addEventListener('input',function(e){ui.q=e.target.value.trim();var pos=e.target.selectionStart;render();});
 
 /* CSV import */

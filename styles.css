@@ -218,3 +218,10 @@ tfoot td{font-weight:600;border-top:2px solid var(--line);border-bottom:0}
 .stat span{font-size:12px;color:var(--muted)}
 .stat b{font-family:var(--display);font-size:17px;color:var(--accent)}
 .bar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.combo{position:relative}
+.combolist{position:absolute;left:0;top:calc(100% + 4px);z-index:5;min-width:100%;max-width:min(380px,88vw);width:max-content;max-height:240px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.combolist[hidden]{display:none}
+.combolist li{padding:8px 10px;border-radius:6px;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.combolist li:hover,.combolist li.on{background:var(--accent-soft)}
+.combolist li.add{color:var(--accent);font-weight:600}
